@@ -1,0 +1,173 @@
+# One command: docker compose up -d --build
+# Host ports: Redpanda 19092 (Kafka API), Console UI 8080, Postgres 5433
+name: campus
+
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container        # single node, relaxed fsync: dev only
+      - --smp=1
+      - --memory=1G
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  # One-shot: create topics explicitly instead of relying on auto-create.
+  topics:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >
+        rpk topic create campus.events -p 6 -X brokers=redpanda:9092 || true;
+        rpk topic create campus.events.dlq -p 1 -X brokers=redpanda:9092 || true
+    restart: "no"
+
+  console:
+    image: docker.redpanda.com/redpandadata/console:v2.7.2
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    ports:
+      - "8080:8080"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: campus
+      POSTGRES_PASSWORD: campus      # local-only demo credentials
+      POSTGRES_DB: campus
+    ports:
+      - "5433:5432"                  # host 5433: 5432 is often taken by another local Postgres
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./sql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campus -d campus"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  simulator:
+    build: ./ingestion
+    command: ["python", "-m", "campus_pipeline.simulator", "--rate", "${SIM_RATE:-50}"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+    depends_on:
+      topics:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    profiles: ["streaming"]       # only start with: docker compose --profile streaming up
+
+  consumer:
+    build: ./ingestion
+    command: ["python", "-m", "campus_pipeline.consumer"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      POSTGRES_DSN: postgresql://campus:campus@postgres:5432/campus
+    depends_on:
+      topics:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["streaming"]
+
+  # ---------- Airflow (Week 2: orchestration) ----------
+  # One-shot: create the airflow metadata DB and admin user
+  airflow-init:
+    image: apache/airflow:2.10.5-python3.12
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >-
+        airflow db migrate &&
+        airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com || true
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://campus:campus@postgres:5432/airflow
+      AIRFLOW__CORE__FERNET_KEY: ""
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      _PIP_ADDITIONAL_REQUIREMENTS: "psycopg[binary]>=3.2"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  airflow:
+    image: apache/airflow:2.10.5-python3.12
+    command: ["airflow", "standalone"]
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://campus:campus@postgres:5432/airflow
+      AIRFLOW__CORE__FERNET_KEY: ""
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
+      # Connection to the campus data warehouse (used by the DAG)
+      AIRFLOW_CONN_CAMPUS_PG: postgresql://campus:campus@postgres:5432/campus
+      _PIP_ADDITIONAL_REQUIREMENTS: "psycopg[binary]>=3.2"
+    ports:
+      - "8081:8080"               # Airflow UI on host 8081 (8080 is Redpanda Console)
+    volumes:
+      - ./orchestration/dags:/opt/airflow/dags:ro
+      - airflow-logs:/opt/airflow/logs
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ---------- Serving Layer (Week 3: FastAPI + Streamlit) ----------
+  api:
+    build: { context: ., dockerfile: serving/Dockerfile }
+    command: ["uvicorn", "serving.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      POSTGRES_DSN: postgresql://campus:campus@postgres:5432/campus
+      CACHE_TTL_SECONDS: "30"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  dashboard:
+    build: { context: ., dockerfile: serving/Dockerfile }
+    command: ["streamlit", "run", "serving/dashboard/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
+    environment:
+      API_BASE_URL: http://api:8000
+      POSTGRES_DSN: postgresql://campus:campus@postgres:5432/campus
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  redpanda-data:
+  pg-data:
+  airflow-logs:
+
