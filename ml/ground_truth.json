@@ -3,75 +3,75 @@
   "simulated": true,
   "anomalies": [
     {
-      "location": "Main Building",
-      "date": "2026-11-26",
-      "hour": 11,
-      "type": "surge"
-    },
-    {
-      "location": "Central Library Main Gate",
-      "date": "2026-11-16",
-      "hour": 17,
-      "type": "surge"
-    },
-    {
-      "location": "Lecture Hall Complex",
-      "date": "2026-11-19",
-      "hour": 9,
-      "type": "surge"
-    },
-    {
-      "location": "Central Library Main Gate",
-      "date": "2026-11-16",
-      "hour": 14,
+      "location": "Central Library Reading Hall",
+      "date": "2026-11-24",
+      "hour": 8,
       "type": "surge"
     },
     {
       "location": "Central Library Reading Hall",
       "date": "2026-11-26",
-      "hour": 14,
-      "type": "surge"
-    },
-    {
-      "location": "Central Library Main Gate",
-      "date": "2026-11-25",
-      "hour": 21,
+      "hour": 18,
       "type": "surge"
     },
     {
       "location": "Student Activity Centre",
-      "date": "2026-11-21",
-      "hour": 20,
+      "date": "2026-11-15",
+      "hour": 12,
       "type": "surge"
     },
     {
-      "location": "Main Building",
-      "date": "2026-11-13",
+      "location": "Lecture Hall Complex",
+      "date": "2026-11-17",
+      "hour": 18,
+      "type": "surge"
+    },
+    {
+      "location": "Central Library Main Gate",
+      "date": "2026-11-16",
       "hour": 16,
       "type": "surge"
     },
     {
-      "location": "Central Library Main Gate",
-      "date": "2026-11-23",
-      "hour": 22,
+      "location": "Central Library Reading Hall",
+      "date": "2026-11-26",
+      "hour": 20,
+      "type": "surge"
+    },
+    {
+      "location": "Hobbies Club",
+      "date": "2026-11-22",
+      "hour": 19,
+      "type": "surge"
+    },
+    {
+      "location": "Lecture Hall Complex",
+      "date": "2026-11-13",
+      "hour": 17,
+      "type": "surge"
+    },
+    {
+      "location": "Student Activity Centre",
+      "date": "2026-11-24",
+      "hour": 19,
       "type": "stuck_sensor"
     },
     {
-      "location": "Central Library Main Gate",
+      "location": "Student Activity Centre",
       "date": "2026-11-18",
-      "hour": 12,
+      "hour": 17,
       "type": "stuck_sensor"
     },
     {
       "location": "Central Library Reading Hall",
       "date": "2026-11-15",
-      "hour": 14,
+      "hour": 17,
       "type": "stuck_sensor"
     },
     {
-      "location": "Main Building",
+      "location": "Hobbies Club",
       "date": "2026-11-19",
-      "hour": 11,
+      "hour": 19,
       "type": "stuck_sensor"
     }
   ]

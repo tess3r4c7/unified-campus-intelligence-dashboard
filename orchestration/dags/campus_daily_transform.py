@@ -21,13 +21,17 @@ Idempotency:
 Connection: uses the AIRFLOW_CONN_CAMPUS_PG env var set in docker-compose.yml.
 """
 
+from contextlib import closing
 from datetime import datetime, timedelta
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 from airflow.exceptions import AirflowFailException
 
-import psycopg  # psycopg3, installed in the Airflow image via _PIP_ADDITIONAL_REQUIREMENTS
+try:
+    import psycopg as _pg  # psycopg3 (host venv)
+except ImportError:
+    import psycopg2 as _pg  # pre-installed in apache/airflow image (zero runtime pip install)
 
 
 # ---------------------------------------------------------------------------
@@ -39,11 +43,11 @@ CAMPUS_DSN = "postgresql://campus:campus@postgres:5432/campus"
 
 def _run_sql_function(func_call: str, expect_rows: bool = False) -> dict:
     """Call a Postgres function and return the result as a dict."""
-    with psycopg.connect(CAMPUS_DSN) as conn:
-        with conn.cursor() as cur:
+    with closing(_pg.connect(CAMPUS_DSN)) as conn:
+        with conn, conn.cursor() as cur:
             cur.execute(f"SELECT * FROM {func_call}")
             if expect_rows:
-                cols = [d.name for d in cur.description]
+                cols = [d[0] for d in cur.description]
                 row = cur.fetchone()
                 return dict(zip(cols, row)) if row else {}
             else:
@@ -52,8 +56,8 @@ def _run_sql_function(func_call: str, expect_rows: bool = False) -> dict:
 
 def _run_sql_scalar(query: str):
     """Run a SQL query and return the scalar result."""
-    with psycopg.connect(CAMPUS_DSN) as conn:
-        with conn.cursor() as cur:
+    with closing(_pg.connect(CAMPUS_DSN)) as conn:
+        with conn, conn.cursor() as cur:
             cur.execute(query)
             return cur.fetchone()[0]
 

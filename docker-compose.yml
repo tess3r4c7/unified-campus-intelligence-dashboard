@@ -102,7 +102,6 @@ services:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://campus:campus@postgres:5432/airflow
       AIRFLOW__CORE__FERNET_KEY: ""
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
-      _PIP_ADDITIONAL_REQUIREMENTS: "psycopg[binary]>=3.2"
     depends_on:
       postgres:
         condition: service_healthy
@@ -120,7 +119,6 @@ services:
       AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
       # Connection to the campus data warehouse (used by the DAG)
       AIRFLOW_CONN_CAMPUS_PG: postgresql://campus:campus@postgres:5432/campus
-      _PIP_ADDITIONAL_REQUIREMENTS: "psycopg[binary]>=3.2"
     ports:
       - "8081:8080"               # Airflow UI on host 8081 (8080 is Redpanda Console)
     volumes:
@@ -141,6 +139,7 @@ services:
 
   # ---------- Serving Layer (Week 3: FastAPI + Streamlit) ----------
   api:
+    image: campus-serving:latest
     build: { context: ., dockerfile: serving/Dockerfile }
     command: ["uvicorn", "serving.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
@@ -154,6 +153,7 @@ services:
     restart: unless-stopped
 
   dashboard:
+    image: campus-serving:latest
     build: { context: ., dockerfile: serving/Dockerfile }
     command: ["streamlit", "run", "serving/dashboard/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
     environment:

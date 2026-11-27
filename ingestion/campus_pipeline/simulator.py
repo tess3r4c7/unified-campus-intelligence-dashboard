@@ -108,7 +108,7 @@ LOCATION_PROFILES = {
     "Hobbies Club": (_hours(0.1, (18, 23, 0.8), open_=(14, 23)), 1.4),
 }
 MEAL_HOURS = {"breakfast": [7, 8], "lunch": [12, 13], "snacks": [16, 17], "dinner": [19, 20, 21]}
-SURGE_MULTIPLIER = 3.0  # an "exam-week rush" hour gets 3x the usual sensor ticks
+SURGE_MULTIPLIER = 3.5  # e.g. a weekend mid-sem exam in LHC or exam-week library rush
 
 
 class BackfillProfile:
@@ -116,8 +116,10 @@ class BackfillProfile:
 
     Footfall readings are drawn per (location, hour slot) with weight
     = time-of-day profile x weekend factor x anomaly multiplier, so a planted
-    surge really does produce ~3x the readings in that hour. A planted
-    "stuck_sensor" slot reports every reading as direction "in".
+    surge really does produce ~3.5x the readings in that hour (including quiet
+    morning or weekend slots like a Saturday exam in LHC, where raw headcount is
+    still lower than a weekday peak!). A planted "stuck_sensor" slot reports
+    every reading as direction "in".
     """
 
     def __init__(self, days: int, anomalies: int, seed: int, now: datetime):
@@ -136,20 +138,33 @@ class BackfillProfile:
             t += timedelta(hours=1)
 
         # Plant anomalies with a separate RNG so the main stream is unaffected.
+        # Half of surges are planted in off-peak/weekend hours (0.12 <= w < 0.45,
+        # e.g. Saturday exam in LHC) and half in busy hours; stuck sensors require
+        # active traffic (w >= 0.5).
         arng = random.Random(seed ^ 0xA5A5)
-        busy = [i for i, w in enumerate(weights) if w >= 0.4]
-        chosen = arng.sample(busy, min(anomalies, len(busy)))
-        n_surge = (2 * len(chosen) + 2) // 3  # ~2/3 surges, ~1/3 stuck sensors
-        self.stuck: set[int] = set()
+        n_total = min(anomalies, len(slots))
+        n_surge = (2 * n_total + 2) // 3
+        n_stuck = n_total - n_surge
+        n_offpeak = n_surge // 2
+        n_peak = n_surge - n_offpeak
+
+        offpeak_pool = [i for i, w in enumerate(weights) if 0.12 <= w < 0.45]
+        busy_pool = [i for i, w in enumerate(weights) if w >= 0.5]
+        surge_slots = arng.sample(offpeak_pool, min(n_offpeak, len(offpeak_pool)))
+        remaining_busy = [i for i in busy_pool if i not in set(surge_slots)]
+        surge_slots += arng.sample(remaining_busy, min(n_peak, len(remaining_busy)))
+        stuck_pool = [i for i in busy_pool if i not in set(surge_slots)]
+        stuck_slots = arng.sample(stuck_pool, min(n_stuck, len(stuck_pool)))
+
+        self.stuck: set[int] = set(stuck_slots)
         self.truth = []
-        for n, i in enumerate(chosen):
-            kind = "surge" if n < n_surge else "stuck_sensor"
-            if kind == "surge":
-                weights[i] *= SURGE_MULTIPLIER
-            else:
-                self.stuck.add(i)
+        for i in surge_slots:
+            weights[i] *= SURGE_MULTIPLIER
             loc, t = slots[i]
-            self.truth.append({"location": loc, "date": t.date().isoformat(), "hour": t.hour, "type": kind})
+            self.truth.append({"location": loc, "date": t.date().isoformat(), "hour": t.hour, "type": "surge"})
+        for i in stuck_slots:
+            loc, t = slots[i]
+            self.truth.append({"location": loc, "date": t.date().isoformat(), "hour": t.hour, "type": "stuck_sensor"})
 
         self.slots = slots
         self.cum = list(itertools.accumulate(weights))

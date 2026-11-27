@@ -9,10 +9,12 @@ peak as an "anomaly". So each hour is first compared with its own baseline:
     baseline = median total_in for the same (location, hour of day, weekday/weekend)
     z_in     = (total_in - baseline) / robust_spread        (robust z, uses MAD)
 
-Features fed to IsolationForest (one global model, all features are unitless):
-    1. z_in        - inflow vs. its seasonal baseline   (crowd surge / drop)
-    2. z_ticks     - sensor ticks vs. their baseline     (sensor sending too much / too little)
-    3. imbalance   - (in - out) / (in + out), in [-1, 1] (stuck directional sensor)
+Features fed to IsolationForest (one global model, all features in comparable units):
+    1. z_in        - inflow vs. its seasonal baseline    (crowd surge / drop)
+    2. z_ticks     - sensor ticks vs. their baseline      (sensor sending too much / too little)
+    3. dir_z       - binomial-style directional z-score:  (in - out) / sqrt(in + out + 100)
+                     Shrinks coin-flip noise on tiny 2-tick hours while spiking
+                     strongly when a busy gate sensor gets stuck in one direction.
 
 `contamination` is an alert budget: the fraction of hours we are willing to
 alert on (default 2%, roughly 1-2 alerts per day across 6 locations).
@@ -26,6 +28,7 @@ Usage:
 """
 import argparse
 import json
+import math
 import os
 import statistics
 import time
@@ -67,7 +70,7 @@ def _robust_z(value: float, values: list[float]) -> tuple[float, float]:
 
 
 def seasonal_features(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Add expected_in, z_in, z_ticks, imbalance to each row (baseline per location/hour/day-type)."""
+    """Add expected_in, z_in, z_ticks, dir_z, imbalance to each row (baseline per location/hour/day-type)."""
     groups: dict[tuple, list[dict[str, Any]]] = {}
     for r in rows:
         groups.setdefault((r["location_id"], r["hour"], r["is_weekend"]), []).append(r)
@@ -81,13 +84,23 @@ def seasonal_features(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         _, z_ticks = _robust_z(float(r["reading_count"]), ticks)
         total = r["total_in"] + r["total_out"]
         imbalance = (r["total_in"] - r["total_out"]) / total if total else 0.0
-        out.append({**r, "expected_in": expected_in, "z_in": z_in, "z_ticks": z_ticks, "imbalance": imbalance})
+        # Sample-size-aware directional z: avoids flagging a quiet 2-tick hour (30 in, 0 out)
+        # while giving ~10-35 on a genuinely stuck busy gate (500-1500 in, 0 out).
+        dir_z = (r["total_in"] - r["total_out"]) / math.sqrt(total + 100.0)
+        out.append({
+            **r,
+            "expected_in": expected_in,
+            "z_in": z_in,
+            "z_ticks": z_ticks,
+            "dir_z": dir_z,
+            "imbalance": imbalance,
+        })
     return out
 
 
 def explain(r: dict[str, Any]) -> str:
     """Human-readable reason for a flagged hour, from its strongest feature."""
-    if abs(r["imbalance"]) >= 0.6:
+    if abs(r["dir_z"]) >= 8.0 and abs(r["imbalance"]) >= 0.5:
         side = "in" if r["imbalance"] > 0 else "out"
         return f"Direction imbalance: {abs(r['imbalance']):.0%} net {side} (possible stuck sensor)"
     if r["z_in"] >= 0:
@@ -104,7 +117,7 @@ def score_rows(
     if not rows:
         return []
     feats = seasonal_features(rows)
-    x = [[r["z_in"], r["z_ticks"], r["imbalance"]] for r in feats]
+    x = [[r["z_in"], r["z_ticks"], r["dir_z"]] for r in feats]
     clf = IsolationForest(n_estimators=200, contamination=contamination, random_state=random_state)
     preds = clf.fit_predict(x)            # -1 = anomaly, 1 = normal
     scores = clf.decision_function(x)     # < 0 = more anomalous than the contamination threshold
