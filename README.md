@@ -147,13 +147,6 @@ unified_campus_intelligence_dashboard/
 │   ├── steady_state_latency.ps1          # Steady-state p50/p95/p99 latency test
 │   ├── query_performance.py              # Raw JSONB vs. Star Schema EXPLAIN ANALYZE benchmark
 │   └── api_latency.py                    # End-to-end FastAPI HTTP cache miss vs. hit benchmark
-└── docs/
-    ├── 00_project_overview.md            # Executive summary, pitch & documentation index
-    ├── 01_audit.md                       # Legacy codebase audit & removal rationale
-    ├── 02_ingestion.md                   # Week 1 deep dive: streaming, DLQ, idempotency, Q&A
-    ├── 03_batch_modeling.md              # Week 2 deep dive: Medallion, Star Schema, Airflow, Q&A
-    ├── 04_serving_and_benchmarks.md      # Week 3 deep dive: FastAPI, TTLCache, 160x speedup, Q&A
-    └── 05_interview_playbook.md          # Week 4 deep dive: seasonal ML, pitches & resume bullets
 ```
 
 ---
@@ -168,5 +161,3 @@ unified_campus_intelligence_dashboard/
 | **Apache Airflow Web UI** | `http://localhost:8081` | `admin` / `admin` (`campus_daily_transform` DAG) |
 | **FastAPI Swagger Docs** | `http://localhost:8000/docs` | Analytical REST endpoints + `/health` |
 | **Streamlit Dashboard** | `http://localhost:8501` | 4-tab interactive visual analytics |
-
----
