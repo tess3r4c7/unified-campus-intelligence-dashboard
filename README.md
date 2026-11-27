@@ -170,12 +170,3 @@ unified_campus_intelligence_dashboard/
 | **Streamlit Dashboard** | `http://localhost:8501` | 4-tab interactive visual analytics |
 
 ---
-
-## Educational & Interview Documentation
-
-- **[docs/00_project_overview.md](docs/00_project_overview.md)** — 30-second pitch, 2-minute walkthrough, and architecture overview
-- **[docs/01_audit.md](docs/01_audit.md)** — Why the legacy prototype was scrapped and rebuilt from first principles
-- **[docs/02_ingestion.md](docs/02_ingestion.md)** — Week 1: Redpanda, Pydantic v2 contracts, DLQ, effectively-once proofs, code guide & Q&A
-- **[docs/03_batch_modeling.md](docs/03_batch_modeling.md)** — Week 2: Medallion warehouse, Kimball Star Schema, PL/pgSQL watermarks, Airflow DAG & Q&A
-- **[docs/04_serving_and_benchmarks.md](docs/04_serving_and_benchmarks.md)** — Week 3: FastAPI `TTLCache`, Streamlit, `EXPLAIN ANALYZE` 160× speedup proof & Q&A
-- **[docs/05_interview_playbook.md](docs/05_interview_playbook.md)** — Week 4: Seasonal `IsolationForest` + evaluation, master interview scripts, cheat sheet & 110–115 char resume bullets
